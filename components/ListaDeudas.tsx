@@ -55,6 +55,12 @@ export default function ListaDeudas() {
     reload();
   }
 
+  async function cambiarImporte(item: Item, nuevoImporte: number) {
+    setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, importe: nuevoImporte } : i)));
+    await actualizarItem(item.id, { importe: nuevoImporte });
+    reload();
+  }
+
   async function togglePagada(item: Item) {
     const nuevoEstado = item.estado === "PENDIENTE" ? "HECHO" : "PENDIENTE";
     setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, estado: nuevoEstado } : i)));
@@ -130,6 +136,7 @@ export default function ListaDeudas() {
           vacio="Nadie te debe nada por aquí"
           onTogglePagada={togglePagada}
           onRenombrar={renombrar}
+          onCambiarImporte={cambiarImporte}
           onCambiarFecha={cambiarFecha}
           onEliminar={eliminar}
           onReordenar={reordenar}
@@ -140,6 +147,7 @@ export default function ListaDeudas() {
           vacio="No debes nada por aquí"
           onTogglePagada={togglePagada}
           onRenombrar={renombrar}
+          onCambiarImporte={cambiarImporte}
           onCambiarFecha={cambiarFecha}
           onEliminar={eliminar}
           onReordenar={reordenar}
@@ -155,6 +163,7 @@ function Columna({
   vacio,
   onTogglePagada,
   onRenombrar,
+  onCambiarImporte,
   onCambiarFecha,
   onEliminar,
   onReordenar,
@@ -164,6 +173,7 @@ function Columna({
   vacio: string;
   onTogglePagada: (item: Item) => void;
   onRenombrar: (item: Item, texto: string) => void;
+  onCambiarImporte: (item: Item, importe: number) => void;
   onCambiarFecha: (item: Item, fecha: string | null) => void;
   onEliminar: (id: string) => void;
   onReordenar: (itemsReordenados: Item[]) => void;
@@ -202,12 +212,14 @@ function Columna({
                           className={`flex-1 text-left ${pagada ? "line-through text-exito/70" : "text-tinta"}`}
                         >
                           {texto}
-                          <span className={`ml-1.5 text-sm ${pagada ? "" : "font-semibold text-coral"}`}>
-                            {euros(item.importe ?? 0)}
-                          </span>
                         </button>
                       )}
                     </NombreEditable>
+                    <ImporteEditable
+                      importe={item.importe ?? 0}
+                      pagada={pagada}
+                      onChange={(n) => onCambiarImporte(item, n)}
+                    />
                     <FechaEditable
                       fecha={item.fecha ?? item.createdAt}
                       onChange={(f) => onCambiarFecha(item, f)}
@@ -228,5 +240,67 @@ function Columna({
         </ListaOrdenable>
       )}
     </ColumnaDesplegable>
+  );
+}
+
+// Toca el importe para cambiarlo. Si se deja vacío o no es mayor que cero, se
+// descarta el cambio y se queda el que había.
+function ImporteEditable({
+  importe,
+  pagada,
+  onChange,
+}: {
+  importe: number;
+  pagada: boolean;
+  onChange: (importe: number) => void;
+}) {
+  const [editando, setEditando] = useState(false);
+  const [valor, setValor] = useState("");
+
+  function abrir() {
+    setValor(importe.toString());
+    setEditando(true);
+  }
+
+  function guardar(e: React.FormEvent) {
+    e.preventDefault();
+    setEditando(false);
+    const nuevo = Math.round(Number(valor.replace(",", ".")) * 100) / 100;
+    if (!Number.isFinite(nuevo) || nuevo <= 0) return;
+    if (nuevo !== importe) onChange(nuevo);
+  }
+
+  if (editando) {
+    return (
+      <form onSubmit={guardar} className="shrink-0">
+        <input
+          type="number"
+          min={0.01}
+          step={0.01}
+          inputMode="decimal"
+          autoFocus
+          value={valor}
+          onChange={(e) => setValor(e.target.value)}
+          onBlur={guardar}
+          onKeyDown={(e) => e.key === "Escape" && setEditando(false)}
+          aria-label="Importe en euros"
+          className="w-24 text-sm campo rounded px-1.5 py-0.5"
+        />
+      </form>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={abrir}
+      title="Editar importe"
+      aria-label={`Editar importe: ${euros(importe)}`}
+      className={`shrink-0 text-sm tabular-nums px-1 py-0.5 ${
+        pagada ? "line-through text-exito/70" : "font-semibold text-coral"
+      }`}
+    >
+      {euros(importe)}
+    </button>
   );
 }
